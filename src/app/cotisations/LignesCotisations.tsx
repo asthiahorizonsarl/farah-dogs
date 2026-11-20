@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, FileText, Mail, MailCheck, Pencil, Search, Trash2, X } from "lucide-react";
+import { Check, FileSpreadsheet, FileText, Mail, MailCheck, Pencil, Search, Trash2, X } from "lucide-react";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { marquerPayee, modifierCotisation, supprimerCotisation } from "./actions";
 import { envoyerUn } from "@/app/envois/actions";
@@ -58,6 +58,11 @@ export function LignesCotisations({ annee, lignes, defaut, modeleDepose }: { ann
             </button>
           ))}
         </div>
+        {annee !== null && (
+          <a href={`/cotisations/export/${annee}`} className="btn-secondaire" title={`Membres qui doivent encore payer la cotisation ${annee}`}>
+            <FileSpreadsheet /> Exporter les « à payer » (Excel)
+          </a>
+        )}
       </div>
       <div className="overflow-x-auto">
         <table className="table-liste">
