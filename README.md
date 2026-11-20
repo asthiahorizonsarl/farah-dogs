@@ -59,6 +59,18 @@ seules les variables `{{nom_complet}}`, `{{montant_don}}`… sont remplacées �
 - Sans modèle Word déposé pour un document, il ne peut pas être envoyé.
 - Rien ne part tout seul : boutons « Envoyer » et « Générer les courriers (ZIP) » dans **Dons › Attestations**.
 
+## Déploiement (Coolify)
+
+Projet **farahdogs** sur le VPS `vps.asthiahorizon.ch` : application `farahdogs` (Nixpacks, depuis ce dépôt, branche
+`main`) et base PostgreSQL 18 `farahdogs-db` (réseau interne Coolify uniquement). Variable : `DATABASE_URL`.
+Adresses : https://farahdogs.asthiahorizon.ch (enregistrement DNS A vers 200.234.66.68 chez Infomaniak) et l'adresse
+sslip.io de Coolify.
+
+**Déploiement automatique** : le serveur vérifie GitHub toutes les 2 minutes (minuterie systemd
+`farahdogs-autodeploy.timer`, script `/usr/local/bin/farahdogs-autodeploy.sh`) et demande à Coolify de déployer chaque
+nouveau commit de `main`. Rien n'est exposé sur Internet. Journal : `journalctl -t farahdogs-autodeploy`.
+Désactiver : `sudo systemctl disable --now farahdogs-autodeploy.timer`.
+
 ## Déploiement (Railway)
 
 Ajouter un service PostgreSQL et définir les variables :
