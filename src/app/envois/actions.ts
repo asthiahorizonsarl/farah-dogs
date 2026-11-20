@@ -19,7 +19,7 @@ export async function envoyerUn(fd: FormData) {
   const type = fd.get("type");
   const annee = Number(fd.get("annee"));
   if (!estTypeDoc(type)) aller(fd, "erreur", "Type de document inconnu.");
-  const d = await getDestinataire(type, Number(fd.get("contactId")), annee);
+  const d = await getDestinataire(type, Number(fd.get("contactId")), annee, Number(fd.get("donId")) || null);
   if (!d) aller(fd, "erreur", "Cette personne n'est pas concernée par ce document cette année.");
   const r = await envoyerParMail(d);
   if (r.ok) aller(fd, "ok", `${TYPES_DOC[d.type].titre} envoyée à ${d.email}.`);

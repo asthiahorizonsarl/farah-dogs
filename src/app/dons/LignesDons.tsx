@@ -2,13 +2,15 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { FileText, Pencil, Search, Trash2, X } from "lucide-react";
+import { FileText, Mail, MailCheck, Pencil, Search, Trash2, X } from "lucide-react";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { modifierDon, supprimerDon } from "./actions";
+import { envoyerUn } from "@/app/envois/actions";
 
 export type LigneDon = {
   id: number; contactId: number; membre: string; lieu: string; archive: boolean;
   montant: number | null; date: string | null; remarque: string | null; anneeDeduite: boolean;
+  email: string | null; attestationEnvoyee: boolean;
 };
 
 const chf = new Intl.NumberFormat("fr-CH", { style: "currency", currency: "CHF" });
@@ -17,7 +19,7 @@ const date = (d: string | null) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.
 const saisie = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2));
 const sansAccent = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-export function LignesDons({ annee, lignes, seuil }: { annee: number | null; lignes: LigneDon[]; seuil: number }) {
+export function LignesDons({ annee, lignes, seuil, modeles }: { annee: number | null; lignes: LigneDon[]; seuil: number; modeles: { petit: boolean; grand: boolean } }) {
   const [q, setQ] = useState("");
   const [tri, setTri] = useState<"date" | "montant" | "nom">("date");
   const [edition, setEdition] = useState<number | null>(null);
@@ -91,9 +93,25 @@ export function LignesDons({ annee, lignes, seuil }: { annee: number | null; lig
                   <td>
                     <div className="flex justify-end gap-1">
                       {annee !== null && (l.montant ?? 0) > 0 && (
-                        <a href={`/envois/document/don/${l.contactId}/${annee}`} className="btn-secondaire px-2.5 py-1 text-xs" title="Attestation (modèle Word, sinon PDF)">
+                        <a href={`/envois/document/don/${l.contactId}/${annee}?don=${l.id}`} className="btn-secondaire px-2.5 py-1 text-xs" title="Télécharger l'attestation de ce don (PDF)">
                           <FileText /> Attestation
                         </a>
+                      )}
+                      {annee !== null && (l.montant ?? 0) > 0 && l.email && ((l.montant ?? 0) > seuil ? modeles.grand || modeles.petit : modeles.petit) && (
+                        <form action={envoyerUn}>
+                          <input type="hidden" name="type" value={(l.montant ?? 0) > seuil ? "don_grand" : "don"} />
+                          <input type="hidden" name="annee" value={annee} />
+                          <input type="hidden" name="contactId" value={l.contactId} />
+                          <input type="hidden" name="donId" value={l.id} />
+                          <input type="hidden" name="retour" value={retour} />
+                          <ConfirmButton
+                            className={`btn-secondaire px-2.5 py-1 text-xs ${l.attestationEnvoyee ? "text-emerald-700" : ""}`}
+                            title={l.attestationEnvoyee ? `Attestation déjà envoyée à ${l.email}` : `Envoyer l'attestation de ce don à ${l.email}`}
+                            message={`${l.attestationEnvoyee ? "Renvoyer" : "Envoyer"} l'attestation du don de ${fmt(l.montant)} (${date(l.date)}) à ${l.email} ?`}
+                          >
+                            {l.attestationEnvoyee ? <><MailCheck /> Renvoyer</> : <><Mail /> E-mail</>}
+                          </ConfirmButton>
+                        </form>
                       )}
                       <button onClick={() => setEdition(l.id)} className="btn-fantome px-2 py-1" title="Modifier"><Pencil /></button>
                       <form action={supprimerDon}>

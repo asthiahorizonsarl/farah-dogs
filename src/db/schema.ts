@@ -400,6 +400,8 @@ export const envois = pgTable(
     donCentimes: integer("don_centimes").notNull(),
     destinataire: text("destinataire"),
     modeleWordId: integer("modele_word_id").references(() => modelesWord.id, { onDelete: "set null" }),
+    /** Don concerné (attestation de don : une par don). */
+    donId: integer("don_id").references(() => dons.id, { onDelete: "set null" }),
     /** "envoyé", "généré" ou "erreur". */
     statut: text("statut").notNull(),
     erreur: text("erreur"),

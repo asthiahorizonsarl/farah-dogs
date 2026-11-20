@@ -13,8 +13,8 @@ import { getAssociation } from "./data";
  */
 export const TYPES_DOC = {
   cotisation: { titre: "Attestation de cotisation", aide: "Membres dont la cotisation de l'année est payée." },
-  don: { titre: "Don jusqu'au seuil — attestation et remerciements", aide: "Donateurs dont le total de l'année est inférieur ou égal au seuil." },
-  don_grand: { titre: "Don au-dessus du seuil — attestation", aide: "Donateurs au-dessus du seuil. Sans modèle propre, celui des dons jusqu'au seuil est utilisé." },
+  don: { titre: "Don jusqu'au seuil — attestation et remerciements", aide: "Une attestation par don, pour chaque don inférieur ou égal au seuil." },
+  don_grand: { titre: "Don au-dessus du seuil — attestation", aide: "Une attestation par don, pour chaque don au-dessus du seuil. Sans modèle propre, celui des dons jusqu'au seuil est utilisé." },
   demande: { titre: "Demande de cotisation / don", aide: "Membres dont la cotisation de l'année n'est pas encore payée." },
 } as const;
 export type TypeDoc = keyof typeof TYPES_DOC;
@@ -38,7 +38,9 @@ export const VARIABLES: { nom: string; description: string }[] = [
   { nom: "montant_cotisation", description: "Cotisation payée dans l'année" },
   { nom: "date_cotisation", description: "Date de paiement de la cotisation" },
   { nom: "cotisation_annee", description: "Montant de la cotisation de l'année (demande)" },
-  { nom: "montant_don", description: "Total des dons de l'année" },
+  { nom: "montant_don", description: "Montant du don (attestation de don : celui de ce don)" },
+  { nom: "date_don", description: "Date du don" },
+  { nom: "total_dons_annee", description: "Total des dons de la personne dans l'année" },
   { nom: "nombre_dons", description: "Nombre de dons dans l'année" },
   { nom: "dates_dons", description: "Dates des dons (séparées par des virgules)" },
   { nom: "date_dernier_don", description: "Date du dernier don" },
@@ -113,6 +115,7 @@ export async function getDestinataires(type: TypeDoc | "dons", annee: number) {
   ]);
   const payee = (c: (typeof cotis)[number]) => (c.montantCentimes ?? 0) > 0;
 
+  const estDon = type === "dons" || type === "don" || type === "don_grand";
   let ids: number[];
   if (type === "cotisation") ids = cotis.filter(payee).map((c) => c.contactId);
   else if (type === "demande") ids = cotis.filter((c) => c.montantCentimes === null && !c.datePaiement).map((c) => c.contactId);
@@ -125,35 +128,43 @@ export async function getDestinataires(type: TypeDoc | "dons", annee: number) {
     contactsAvecDetails(ids),
     ids.length ? db.select().from(schema.envois).where(and(eq(schema.envois.annee, annee), inArray(schema.envois.contactId, ids))).orderBy(asc(schema.envois.le)) : [],
   ]);
+  const parId = new Map(contacts.map((c) => [c.id, c]));
 
-  return contacts.map((c) => {
+  // Attestations de don : une entrée par don (montant, date et seuil de ce don).
+  // Cotisation et demande : une entrée par membre pour l'année.
+  const entrees = estDon
+    ? dons.filter((d) => parId.has(d.contactId)).map((d) => ({ c: parId.get(d.contactId)!, don: { id: d.id, montant: d.montantCentimes!, date: d.dateDon } }))
+    : contacts.map((c) => ({ c, don: null as { id: number; montant: number; date: string | null } | null }));
+
+  return entrees.map(({ c, don }) => {
     const sesCotis = cotis.filter((x) => x.contactId === c.id && payee(x));
     const sesDons = dons.filter((x) => x.contactId === c.id);
     const totalCoti = sesCotis.reduce((s, x) => s + x.montantCentimes!, 0);
-    const totalDons = sesDons.reduce((s, x) => s + x.montantCentimes!, 0);
-    const typeDoc: TypeDoc = type === "dons" || type === "don" || type === "don_grand" ? (totalDons <= p.seuilCentimes ? "don" : "don_grand") : type;
-    const historique = journal.filter((e) => e.contactId === c.id && e.categorie === typeDoc);
+    const totalDonsAnnee = sesDons.reduce((s, x) => s + x.montantCentimes!, 0);
+    const typeDoc: TypeDoc = don ? (don.montant <= p.seuilCentimes ? "don" : "don_grand") : (type as TypeDoc);
+    const historique = journal.filter((e) => (don ? e.donId === don.id : e.categorie === typeDoc && e.donId === null) && e.contactId === c.id);
     const email = c.email?.split(/[\s;,]+/).find((e) => e.includes("@")) ?? null;
     return {
-      contact: c, email, type: typeDoc, annee, seuil: p.seuilCentimes,
-      totalCoti, totalDons, cotisationAnnee: an?.cotisationDefautCentimes ?? null,
+      contact: c, email, type: typeDoc, annee, seuil: p.seuilCentimes, don,
+      totalCoti, totalDons: don ? don.montant : totalDonsAnnee, totalDonsAnnee,
+      cotisationAnnee: an?.cotisationDefautCentimes ?? null,
       dateCotisation: sesCotis.at(-1)?.datePaiement ?? null,
       datesDons: sesDons.map((d) => d.dateDon).filter(Boolean) as string[],
       langues: c.langues.map((l) => l.langue).sort((a, b) => a.ordre - b.ordre),
       dernierEnvoi: historique.at(-1) ?? null,
       dejaFait: historique.some((e) => e.statut === "envoyé" || e.statut === "généré"),
-      versements: [
-        ...(typeDoc === "demande" ? [] : sesCotis.map((x) => ({ type: "cotisation" as const, date: x.datePaiement, centimes: x.montantCentimes! }))),
-        ...(typeDoc === "cotisation" || typeDoc === "demande" ? [] : sesDons.map((x) => ({ type: "don" as const, date: x.dateDon, centimes: x.montantCentimes! }))),
-      ],
     };
-  }).sort((a, b) => (a.contact.nom ?? a.contact.societe ?? "").localeCompare(b.contact.nom ?? b.contact.societe ?? "", "fr"));
+  }).sort((a, b) => (a.contact.nom ?? a.contact.societe ?? "").localeCompare(b.contact.nom ?? b.contact.societe ?? "", "fr")
+    || (a.don?.date ?? "").localeCompare(b.don?.date ?? ""));
 }
 export type Destinataire = Awaited<ReturnType<typeof getDestinataires>>[number];
 
-export async function getDestinataire(type: TypeDoc, contactId: number, annee: number) {
-  const liste = await getDestinataires(type === "don" || type === "don_grand" ? "dons" : type, annee);
-  return liste.find((d) => d.contact.id === contactId) ?? null;
+/** Destinataire d'un document. Pour une attestation de don, `donId` désigne le don concerné. */
+export async function getDestinataire(type: TypeDoc, contactId: number, annee: number, donId?: number | null) {
+  const estDon = type === "don" || type === "don_grand";
+  const liste = (await getDestinataires(estDon ? "dons" : type, annee)).filter((d) => d.contact.id === contactId);
+  if (!estDon) return liste[0] ?? null;
+  return (donId ? liste.find((d) => d.don?.id === donId) : liste.length === 1 ? liste[0] : null) ?? null;
 }
 
 // ——— Documents ———
@@ -180,9 +191,10 @@ async function variables(d: Destinataire) {
     langues: d.langues.map((l) => l.libelle).join(", "), annee: String(d.annee),
     montant_cotisation: d.totalCoti ? chf(d.totalCoti) : "", date_cotisation: dateCourte(d.dateCotisation),
     cotisation_annee: d.cotisationAnnee ? chf(d.cotisationAnnee) : "",
-    montant_don: d.totalDons ? chf(d.totalDons) : "", nombre_dons: String(d.datesDons.length),
+    montant_don: d.totalDons ? chf(d.totalDons) : "", date_don: dateCourte(d.don?.date),
+    total_dons_annee: d.totalDonsAnnee ? chf(d.totalDonsAnnee) : "", nombre_dons: String(d.datesDons.length),
     dates_dons: d.datesDons.map(dateCourte).join(", "), date_dernier_don: dateCourte(d.datesDons.at(-1)),
-    montant_total: chf(d.totalCoti + d.totalDons), seuil: chf(d.seuil),
+    montant_total: chf(d.totalCoti + d.totalDonsAnnee), seuil: chf(d.seuil),
     date_du_jour: dateCourte(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" })),
     date_du_jour_fr: dateLongue("fr-CH"), date_du_jour_de: dateLongue("de-CH"), date_du_jour_it: dateLongue("it-CH"),
     association_nom: a.nom, association_adresse: a.adresse ?? "", association_npa_localite: a.npaLocalite ?? "",
@@ -194,7 +206,7 @@ async function variables(d: Destinataire) {
 function nomFichier(d: Destinataire, ext: string) {
   const prefixe = { cotisation: "attestation-cotisation", don: "attestation-don", don_grand: "attestation-don", demande: "demande-cotisation" }[d.type];
   const base = (d.contact.nom ?? d.contact.societe ?? "membre").split("\n")[0].normalize("NFD").replace(/[^\w-]+/g, "-").replace(/-+/g, "-").toLowerCase();
-  return `${prefixe}-${d.annee}-${base}-${d.contact.id}.${ext}`;
+  return `${prefixe}-${d.annee}-${base}-${d.contact.id}${d.don ? `-don${d.don.id}` : ""}.${ext}`;
 }
 
 /**
@@ -253,6 +265,7 @@ async function journaliser(d: Destinataire, mode: "mail" | "courrier", statut: s
   await db.insert(schema.envois).values({
     contactId: d.contact.id, annee: d.annee, mode, categorie: d.type,
     donCentimes: d.type === "cotisation" ? d.totalCoti : d.type === "demande" ? (d.cotisationAnnee ?? 0) : d.totalDons,
+    donId: d.don?.id ?? null,
     destinataire: mode === "mail" ? d.email : [d.contact.adresse, d.contact.codePostal, d.contact.localite].filter(Boolean).join(" ").replace(/\n/g, ", "),
     modeleWordId: modeleId, statut, erreur,
   });

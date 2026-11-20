@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { AlertTriangle, Gift, HeartHandshake, Plus, Users } from "lucide-react";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getAnneesDons, getContactsChoix, getDonsAnnee } from "@/lib/data";
 import { getDestinataires, getParametresEnvoi } from "@/lib/envois";
@@ -35,9 +35,17 @@ export default async function Dons({ searchParams }: PageProps<"/dons">) {
   ]);
   const seuil = p.seuilCentimes;
   const aModele = (t: string) => modeles.some((m) => m.categorie === t);
+  // Attestations de don déjà envoyées par e-mail (une par don).
+  const donsEnvoyes = new Set(
+    (brutes.length ? await db.selectDistinct({ id: schema.envois.donId }).from(schema.envois)
+      .where(and(inArray(schema.envois.donId, brutes.map((d) => d.id)), eq(schema.envois.mode, "mail"), eq(schema.envois.statut, "envoyé"))) : [])
+      .map((x) => x.id),
+  );
   const lignes: LigneDon[] = brutes.map((d) => ({
     id: d.id, contactId: d.contactId, membre: nomComplet(d.contact), lieu: [d.contact.codePostal, d.contact.localite].filter(Boolean).join(" "),
     archive: d.contact.archive, montant: d.montantCentimes, date: d.dateDon, remarque: d.remarque, anneeDeduite: d.anneeDeduite,
+    email: d.contact.email?.split(/[\s;,]+/).find((e) => e.includes("@")) ?? null,
+    attestationEnvoyee: donsEnvoyes.has(d.id),
   }));
   const membres = contacts.filter((c) => !c.archive).map((c) => ({ id: c.id, libelle: libelleContact(c) }));
   const gros = donateurs.filter((d) => d.type === "don_grand");
@@ -73,7 +81,7 @@ export default async function Dons({ searchParams }: PageProps<"/dons">) {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Kpi label={`Dons ${annee ?? ""}`} icone={<Gift />} valeur={formatChf(stats.total)} detail={`${stats.nb} don${stats.nb > 1 ? "s" : ""}`} />
-        <Kpi label="Donateurs" icone={<Users />} valeur={stats.donateurs} detail={`${gros.length} au-dessus de ${formatChf(seuil)}`} />
+        <Kpi label="Donateurs" icone={<Users />} valeur={stats.donateurs} detail={`${gros.length} don${gros.length > 1 ? "s" : ""} au-dessus de ${formatChf(seuil)}`} />
         <Kpi href={annee !== null ? `${base}&vue=attestations` : undefined} label="Attestations à faire" icone={<HeartHandshake />}
           valeur={mailsAEnvoyer + courriersAGenerer} detail={`${mailsAEnvoyer} e-mails · ${courriersAGenerer} courriers`} />
       </div>
@@ -101,7 +109,7 @@ export default async function Dons({ searchParams }: PageProps<"/dons">) {
             </div>
             <p className="mt-2 text-xs text-stone-400">Sans date, la date du jour est utilisée. L&apos;année du don est celle de sa date.</p>
           </form>
-          <LignesDons annee={annee} lignes={lignes} seuil={seuil} />
+          <LignesDons annee={annee} lignes={lignes} seuil={seuil} modeles={{ petit: aModele("don"), grand: aModele("don_grand") }} />
         </>
       )}
 

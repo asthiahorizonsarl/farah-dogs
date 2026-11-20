@@ -231,7 +231,7 @@ export default async function FicheMembre({ params, searchParams }: PageProps<"/
                   <input name="remarque" defaultValue={v.remarque ?? ""} className="champ" />
                   <button className="btn-secondaire">Enregistrer</button>
                   {v.annee && (v.montantCentimes ?? 0) > 0 ? (
-                    <a href={`/envois/document/don/${c.id}/${v.annee}`} className="btn-fantome" title={`Attestation de don ${v.annee}`}><FileText /></a>
+                    <a href={`/envois/document/don/${c.id}/${v.annee}?don=${v.id}`} className="btn-fantome" title={`Attestation de ce don (${formatDate(v.dateDon) || v.annee})`}><FileText /></a>
                   ) : <span className="w-8" />}
                   <ConfirmButton formAction={supprimerDon} className="btn-fantome text-red-600" title="Supprimer" message="Supprimer ce don ?"><Trash2 /></ConfirmButton>
                 </form>

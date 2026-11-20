@@ -56,15 +56,16 @@ export function EnvoiPanneau({
       ) : (
         <div className="max-h-[32rem] overflow-auto">
           <table className="table-liste">
-            <thead className="sticky top-0"><tr><th>Membre</th><th className="text-right">Montant</th><th>Langues</th><th>Dernier envoi</th><th className="text-right">Envoyer</th></tr></thead>
+            <thead className="sticky top-0"><tr><th>Membre</th><th className="text-right">Montant</th>{liste.some((d) => d.don) && <th>Date du don</th>}<th>Langues</th><th>Dernier envoi</th><th className="text-right">Envoyer</th></tr></thead>
             <tbody>
               {liste.map((d) => (
-                <tr key={d.contact.id} className={!d.email ? "bg-amber-50/40" : ""}>
+                <tr key={`${d.contact.id}-${d.don?.id ?? ""}`} className={!d.email ? "bg-amber-50/40" : ""}>
                   <td>
                     <Link href={`/membres/${d.contact.id}`} className="font-medium text-stone-900 hover:text-brand-700">{nomComplet(d.contact)}</Link>
                     <div className="text-xs text-stone-400">{d.email ?? "pas d'e-mail"}</div>
                   </td>
                   <td className="text-right tabular-nums">{formatChf(montant(d)) || "—"}</td>
+                  {d.don && <td className="text-stone-500">{formatDate(d.don.date) || "—"}</td>}
                   <td className="text-stone-500">{d.langues.map((l) => l.libelle).join(", ") || "—"}</td>
                   <td className="text-xs">
                     {d.dernierEnvoi ? (
@@ -80,12 +81,13 @@ export function EnvoiPanneau({
                           <input type="hidden" name="type" value={type} />
                           <input type="hidden" name="annee" value={annee} />
                           <input type="hidden" name="contactId" value={d.contact.id} />
+                          {d.don && <input type="hidden" name="donId" value={d.don.id} />}
                           <input type="hidden" name="retour" value={retour} />
                           <button className="btn-secondaire px-2.5 py-1 text-xs"><Mail /> {d.dejaFait ? "Renvoyer" : "E-mail"}</button>
                         </form>
                       )}
                       {modeleDepose && (
-                        <a href={`/envois/document/${type}/${d.contact.id}/${annee}`} className="btn-fantome px-2 py-1 text-xs" title="Document à imprimer (courrier)">
+                        <a href={`/envois/document/${type}/${d.contact.id}/${annee}${d.don ? `?don=${d.don.id}` : ""}`} className="btn-fantome px-2 py-1 text-xs" title="Document à imprimer (courrier)">
                           <Download /> Courrier
                         </a>
                       )}
