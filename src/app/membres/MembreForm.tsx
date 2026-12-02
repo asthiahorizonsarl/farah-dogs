@@ -9,10 +9,10 @@ const CANTONS = ["AG", "AI", "AR", "BE", "BL", "BS", "FR", "GE", "GL", "GR", "JU
   "SO", "SZ", "TG", "TI", "UR", "VD", "VS", "ZG", "ZH", "Hors Suisse"];
 
 /** Zone de texte qui garde les retours à la ligne venant d'Access. */
-function Texte({ name, defaut, lignes = 1 }: { name: string; defaut?: string | null; lignes?: number }) {
+function Texte({ name, defaut, lignes = 1, exemple }: { name: string; defaut?: string | null; lignes?: number; exemple?: string }) {
   const n = Math.max(lignes, (defaut ?? "").split("\n").length);
   return n > 1 ? (
-    <textarea name={name} defaultValue={defaut ?? ""} rows={n} className="champ resize-y" />
+    <textarea name={name} defaultValue={defaut ?? ""} rows={n} placeholder={exemple} className="champ resize-y" />
   ) : (
     <input name={name} defaultValue={defaut ?? ""} className="champ" />
   );
@@ -63,14 +63,14 @@ export function MembreForm({
               <div className="hidden sm:block" />
               <Champ label="Nom"><Texte name="nom" defaut={c?.nom} /></Champ>
               <Champ label="Prénom"><Texte name="prenom" defaut={c?.prenom} /></Champ>
-              <Champ label="Société"><Texte name="societe" defaut={c?.societe} /></Champ>
+              <Champ label="Société"><Texte name="societe" defaut={c?.societe} lignes={2} /></Champ>
               <Champ label="Fonction"><Texte name="fonction" defaut={c?.fonction} /></Champ>
             </div>
           </Section>
 
           <Section titre="Adresse" icone={<MapPin />}>
             <div className="grid gap-4 sm:grid-cols-6">
-              <Champ label="Rue" className="sm:col-span-6"><Texte name="adresse" defaut={c?.adresse} /></Champ>
+              <Champ label="Rue" className="sm:col-span-6"><Texte name="adresse" defaut={c?.adresse} lignes={2} exemple={"Rue et numéro\nCase postale (facultatif)"} /></Champ>
               <Champ label="Code postal" className="sm:col-span-2"><input name="codePostal" defaultValue={c?.codePostal ?? ""} className="champ" /></Champ>
               <Champ label="Localité" className="sm:col-span-4"><input name="localite" defaultValue={c?.localite ?? ""} className="champ" /></Champ>
               <Champ label="Canton" className="sm:col-span-3">
